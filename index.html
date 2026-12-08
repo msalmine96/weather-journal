@@ -1,0 +1,1434 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0284c7" />
+  <meta name="description" content="Sääpäiväkirja sääyliherkkyyden, migreenin ja niveloireiden seurantaan yhdessä ilmanpaineen ja ennusteiden kanssa." />
+  <title>Sääpäiväkirja – Sääyliherkkyyden seuranta</title>
+
+  <!-- Inter-fontti ja Tailwind CSS -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Chart.js kaavioihin ja Phosphor Icons ikoneihin -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/@phosphor-icons/web@2.1.1"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif']
+          },
+          colors: {
+            calm: {
+              50: '#f0f9ff',
+              100: '#e0f2fe',
+              200: '#bae6fd',
+              300: '#7dd3fc',
+              400: '#38bdf8',
+              500: '#0ea5e9',
+              600: '#0284c7',
+              700: '#0369a1',
+              800: '#075985',
+              900: '#0c4a6e'
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Mukautettu liukusäätimen tyyli */
+    input[type="range"].calm-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 8px;
+      border-radius: 9999px;
+      background: #e2e8f0;
+      outline: none;
+    }
+    html.dark input[type="range"].calm-slider {
+      background: #334155;
+    }
+    input[type="range"].calm-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #0284c7;
+      border: 3px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(2, 132, 199, 0.35);
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+    html.dark input[type="range"].calm-slider::-webkit-slider-thumb {
+      border-color: #0f172a;
+      background: #38bdf8;
+    }
+    input[type="range"].calm-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.1);
+    }
+
+    /* Punainen (matalapaine) - Valkoinen (normaali) - Vihreä (korkeapaine) asteikko */
+    .pressure-gradient-bar {
+      background: linear-gradient(
+        90deg,
+        #ef4444 0%,
+        #fca5a5 28%,
+        #ffffff 50%,
+        #86efac 74%,
+        #16a34a 100%
+      );
+    }
+
+    /* Toast-animaatio */
+    @keyframes slideUpToast {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .toast-enter {
+      animation: slideUpToast 0.22s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased selection:bg-calm-200 selection:text-calm-900 dark:selection:bg-calm-800 dark:selection:text-white transition-colors duration-200">
+
+  <!-- Yläpalkki -->
+  <header class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-calm-500 to-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
+          <i class="ph-fill ph-cloud-sun text-xl"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 dark:text-white truncate">
+            Sääpäiväkirja
+          </h1>
+          <p class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate">
+            Sääyliherkkyyden ja ilmanpaineen seuranta
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <button type="button" onclick="exportCSV()" title="Lataa merkinnät CSV-tiedostona" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+          <i class="ph ph-file-csv text-base text-emerald-600 dark:text-emerald-400"></i>
+          <span class="hidden md:inline">CSV</span>
+        </button>
+
+        <button type="button" onclick="exportJSON()" title="Vie varmuuskopio (.JSON)" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+          <i class="ph ph-download-simple text-base text-calm-600 dark:text-sky-400"></i>
+          <span class="hidden sm:inline">Vie JSON</span>
+        </button>
+
+        <button type="button" onclick="openImportDialog()" title="Tuo varmuuskopio (.JSON)" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-semibold bg-calm-600 hover:bg-calm-700 text-white shadow-sm transition">
+          <i class="ph ph-upload-simple text-base"></i>
+          <span>Tuo JSON</span>
+        </button>
+
+        <button type="button" onclick="toggleBackupModal()" title="Varmuuskopiointi ja palautusasetukset" class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+          <i class="ph ph-database text-base text-indigo-600 dark:text-indigo-400"></i>
+          <span class="hidden xl:inline">Hallinta</span>
+        </button>
+
+        <button type="button" onclick="handleInstallClick()" id="btn-install-pwa" title="Asenna sovellus puhelimeen" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-semibold bg-calm-50 hover:bg-calm-100 dark:bg-calm-950/80 dark:hover:bg-calm-900 text-calm-700 dark:text-sky-300 border border-calm-200 dark:border-calm-800 transition">
+          <i class="ph ph-device-mobile text-base"></i>
+          <span class="hidden lg:inline">Asenna</span>
+        </button>
+
+        <button type="button" onclick="toggleDarkMode()" title="Vaihda vaalea / tumma tila" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center transition">
+          <i id="theme-icon" class="ph ph-moon text-lg"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Piilotettu tiedostovalitsin suoraa yläpalkin Tuo JSON -painiketta varten -->
+  <input type="file" id="direct-json-file-input" accept=".json,application/json" onchange="handleJsonFileSelected(event)" class="hidden" />
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <!-- 1. 48 TUNNIN ILMANPAINE-ENNUSTE & MATALAIPAINEVAROITUS -->
+    <section class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800 p-4 sm:p-6 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="space-y-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <i class="ph ph-chart-line-down text-calm-600 dark:text-sky-400 text-xl"></i>
+              <span>48 tunnin ilmanpaine-ennuste</span>
+            </h2>
+            <span id="default-location-pill" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-calm-50 text-calm-800 dark:bg-calm-950/80 dark:text-sky-300 border border-calm-200 dark:border-calm-800">
+              <i class="ph ph-map-pin text-xs"></i>
+              <span id="default-location-text">Ei oletussijaintia</span>
+            </span>
+          </div>
+          <p id="forecast-subtitle" class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+            Hae sää GPS:llä tai kaupungin nimellä asettaaksesi oletussijainnin ja 48 h ennusteen.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <div id="forecast-alert-badge"></div>
+          <button type="button" id="btn-notifications" onclick="toggleNotifications()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700 transition">
+            <i id="notif-icon" class="ph ph-bell-slash text-sm"></i>
+            <span id="notif-label">Ilmoitukset pois</span>
+          </button>
+          <button type="button" onclick="refreshDefaultLocationWeather(false)" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700 transition">
+            <i class="ph ph-arrows-clockwise text-sm"></i>
+            <span>Päivitä</span>
+          </button>
+          <button type="button" id="btn-clear-default-location" onclick="clearDefaultLocation()" class="hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50 transition">
+            <i class="ph ph-x-circle text-sm"></i>
+            <span>Poista oletus</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Trendipalkki (3h / 6h / 12h muutokset ja päivitysaika) -->
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-800/80">
+        <div id="forecast-trends-bar" class="flex flex-wrap items-center gap-1.5 text-xs">
+          <span class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">Viim. 3 h: —</span>
+          <span class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">Viim. 6 h: —</span>
+          <span class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">Seur. 6 h: —</span>
+          <span class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">Seur. 12 h: —</span>
+        </div>
+        <span id="forecast-last-updated" class="text-[11px] text-slate-400 dark:text-slate-500"></span>
+      </div>
+
+      <!-- Matalapainevaroituslaatikko -->
+      <div id="low-pressure-warning" class="hidden p-4 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 flex items-start gap-3">
+        <i class="ph-fill ph-warning-octagon text-2xl text-rose-600 dark:text-rose-400 shrink-0 mt-0.5"></i>
+        <div>
+          <p id="low-pressure-warning-title" class="text-sm font-bold text-rose-900 dark:text-rose-200"></p>
+          <p id="low-pressure-warning-desc" class="text-xs sm:text-sm text-rose-800 dark:text-rose-300 mt-0.5"></p>
+        </div>
+      </div>
+
+      <!-- 48h Ennustekaavio -->
+      <div class="relative h-52 sm:h-60 w-full">
+        <canvas id="forecastChart"></canvas>
+      </div>
+    </section>
+
+    <!-- 2. YHDEN PAINALLUKSEN PIKAMERKINTÄ -->
+    <section class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div class="space-y-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="w-7 h-7 rounded-lg bg-rose-100 dark:bg-rose-950/80 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+              <i class="ph-fill ph-lightning text-base"></i>
+            </span>
+            <h2 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">Pikamerkintä yhdellä painalluksella</h2>
+            <span id="quick-weather-pill" class="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+              1013 hPa · 12 °C
+            </span>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400">
+            Kun oireet iskevät, tallenna taso, vaihe ja pääoire heti vallitsevilla säätiedoilla.
+          </p>
+        </div>
+
+        <div class="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5">
+          <div class="flex items-center gap-1 bg-slate-50 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200/80 dark:border-slate-700">
+            <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 px-2">Taso:</span>
+            <button type="button" onclick="selectQuickSeverity(0)" data-qsev="0" class="qsev-btn px-2.5 py-1 rounded-lg text-xs font-bold transition">0</button>
+            <button type="button" onclick="selectQuickSeverity(2)" data-qsev="2" class="qsev-btn px-2.5 py-1 rounded-lg text-xs font-bold transition">2</button>
+            <button type="button" onclick="selectQuickSeverity(4)" data-qsev="4" class="qsev-btn px-2.5 py-1 rounded-lg text-xs font-bold transition">4</button>
+            <button type="button" onclick="selectQuickSeverity(6)" data-qsev="6" class="qsev-btn px-2.5 py-1 rounded-lg text-xs font-bold transition">6</button>
+            <button type="button" onclick="selectQuickSeverity(8)" data-qsev="8" class="qsev-btn px-2.5 py-1 rounded-lg text-xs font-bold transition">8</button>
+            <button type="button" onclick="selectQuickSeverity(10)" data-qsev="10" class="qsev-btn px-2.5 py-1 rounded-lg text-xs font-bold transition">10</button>
+          </div>
+
+          <select id="quick-phase" aria-label="Pikamerkinnän oirevaihe" class="px-3 py-2 rounded-xl text-xs font-medium bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-calm-500">
+            <option value="onset">⚡ Alkoi juuri</option>
+            <option value="ongoing">⏳ Kestänyt tunteja</option>
+            <option value="aftermath">🌤️ Jälkioire</option>
+            <option value="none">✅ Ei oireita</option>
+          </select>
+
+          <select id="quick-symptom" aria-label="Pikamerkinnän pääoire" class="px-3 py-2 rounded-xl text-xs font-medium bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-calm-500">
+          </select>
+
+          <button type="button" onclick="saveQuickEntry()" class="px-4 py-2 rounded-xl bg-calm-600 hover:bg-calm-700 text-white text-xs sm:text-sm font-semibold shadow-sm flex items-center justify-center gap-1.5 transition active:scale-[0.98]">
+            <i class="ph-bold ph-check-circle text-base"></i>
+            <span>Pikakirjaa nyt</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. LOMAKE (VASEN) + TILASTOT & KAAVIO (OIKEA) -->
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+
+      <!-- Vasen palsta: Täysi kirjauslomake -->
+      <section class="xl:col-span-5 bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800 p-4 sm:p-6 space-y-6">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 id="form-heading" class="text-lg font-bold text-slate-900 dark:text-white">Kirjaa oireet ja sää</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Hae sää automaattisesti tai syötä tiedot käsin.</p>
+          </div>
+          <button type="button" id="btn-cancel-edit" onclick="cancelEditMode(true)" class="hidden px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+            Peruuta muokkaus
+          </button>
+        </div>
+
+        <form id="diary-form" onsubmit="handleFormSubmit(event)" class="space-y-6">
+
+          <!-- Aika ja sijaintihaku -->
+          <div class="space-y-3 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70">
+            <div class="flex items-center justify-between gap-2">
+              <label for="entry-datetime" class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                1. Aika ja sijainti
+              </label>
+              <span id="weather-location-label" class="text-xs font-semibold text-calm-700 dark:text-sky-300 truncate max-w-[180px]">
+                📍 Ei sijaintia
+              </span>
+            </div>
+
+            <input type="datetime-local" id="entry-datetime" required class="w-full px-3 py-2 rounded-xl text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-calm-500" />
+
+            <div class="flex flex-col sm:flex-row gap-2">
+              <button type="button" onclick="fetchWeatherByGPS()" class="sm:w-auto px-3.5 py-2 rounded-xl bg-calm-600 hover:bg-calm-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition shrink-0">
+                <i class="ph-bold ph-navigation-arrow text-sm"></i>
+                <span>GPS</span>
+              </button>
+              <div class="flex flex-1 gap-1.5">
+                <input type="text" id="city-search-input" onkeydown="if(event.key==='Enter'){event.preventDefault();searchWeatherByCity();}" placeholder="Kaupunki, esim. Turku" class="flex-1 min-w-0 px-3 py-2 rounded-xl text-xs sm:text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-calm-500" />
+                <button type="button" onclick="searchWeatherByCity()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white text-xs font-semibold transition shrink-0">
+                  Hae
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Säätiedot ja punainen-valkoinen-vihreä ilmanpainemittari -->
+          <div class="space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                2. Säätiedot ja ilmanpaine
+              </span>
+              <span id="pressure-status-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold border transition">
+                Normaali ilmanpaine
+              </span>
+            </div>
+
+            <!-- Visuaalinen ilmanpaineen asteikkopalkki -->
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70 space-y-1.5">
+              <div class="flex justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                <span class="text-rose-600 dark:text-rose-400">Matalapaine (&lt;1005)</span>
+                <span>Normaali (~1013)</span>
+                <span class="text-emerald-600 dark:text-emerald-400">Korkeapaine (&gt;1020)</span>
+              </div>
+              <div class="relative h-3 w-full rounded-full pressure-gradient-bar border border-slate-300 dark:border-slate-600 shadow-inner">
+                <div id="pressure-scale-marker" style="left: 50%;" class="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-slate-900 dark:bg-white border-2 border-white dark:border-slate-900 shadow transition-all duration-200"></div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <!-- Ilmanpaine (väriskaala-kortti) -->
+              <div id="pressure-card" class="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 transition-colors">
+                <label for="weather-pressure" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                  Ilmanpaine (hPa)
+                </label>
+                <input type="number" step="0.1" id="weather-pressure" value="1013" oninput="updatePressureBadge()" required class="w-full bg-transparent font-bold text-lg text-slate-900 dark:text-white focus:outline-none" />
+              </div>
+
+              <!-- Paineen muutos -->
+              <div class="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60">
+                <label for="weather-pressure-change" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                  Paineen muutos (hPa)
+                </label>
+                <div class="flex items-center gap-1.5">
+                  <i id="pressure-trend-icon" class="ph ph-arrows-horizontal text-slate-400 text-lg"></i>
+                  <input type="number" step="0.1" id="weather-pressure-change" value="0.0" oninput="updatePressureBadge()" class="w-full bg-transparent font-bold text-lg text-slate-900 dark:text-white focus:outline-none" />
+                </div>
+                <div id="form-trends-summary" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate"></div>
+              </div>
+
+              <!-- Lämpötila -->
+              <div class="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60">
+                <label for="weather-temp" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                  Lämpötila (°C)
+                </label>
+                <input type="number" step="0.1" id="weather-temp" value="12" required class="w-full bg-transparent font-bold text-lg text-slate-900 dark:text-white focus:outline-none" />
+              </div>
+
+              <!-- Ilmankosteus -->
+              <div class="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60">
+                <label for="weather-humidity" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                  Ilmankosteus (%)
+                </label>
+                <input type="number" min="0" max="100" id="weather-humidity" value="65" required class="w-full bg-transparent font-bold text-lg text-slate-900 dark:text-white focus:outline-none" />
+              </div>
+            </div>
+
+            <div>
+              <label for="weather-condition" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                Säätila
+              </label>
+              <select id="weather-condition" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-calm-500">
+                <option value="aurinkoinen">☀️ Aurinkoinen / selkeä</option>
+                <option value="pilvinen" selected>☁️ Pilvinen</option>
+                <option value="sade">🌧️ Sade / kuurot</option>
+                <option value="lumi">❄️ Lumi / räntä</option>
+                <option value="tuulinen">💨 Tuulinen</option>
+                <option value="ukkonen">⛈️ Ukkonen</option>
+                <option value="sumu">🌫️ Sumu</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- 3. Oireet ja ajoitusvaihe -->
+          <div class="space-y-4">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                3. Oireet ja ajoitus
+              </span>
+              <span id="overall-severity-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                2 / 10 – Lievä
+              </span>
+            </div>
+
+            <div class="space-y-1.5">
+              <input type="range" min="0" max="10" id="overall-severity" value="2" oninput="updateSeverityUI(this.value)" class="w-full calm-slider" />
+              <div class="flex justify-between text-[11px] text-slate-400">
+                <span>0 (Ei oireita)</span>
+                <span>5 (Kohtalainen)</span>
+                <span>10 (Erittäin voimakas)</span>
+              </div>
+            </div>
+
+            <!-- Oireiden ajoitus ja viive -->
+            <div>
+              <label for="symptom-phase" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                Oireiden vaihe ja viive
+              </label>
+              <select id="symptom-phase" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-calm-500">
+                <option value="none">✅ Ei oireita</option>
+                <option value="onset" selected>⚡ Alkoi juuri (ennakko / rintama tulossa)</option>
+                <option value="ongoing">⏳ Kestänyt tunteja</option>
+                <option value="aftermath">🌤️ Jälkioire (paine tasaantumassa)</option>
+              </select>
+            </div>
+
+            <!-- Yksittäiset oireet (0-5) -->
+            <div id="symptoms-container" class="space-y-3"></div>
+
+            <!-- Lisää oma oire -->
+            <div class="flex gap-2 pt-1">
+              <input type="text" id="custom-symptom-input" onkeydown="if(event.key==='Enter'){event.preventDefault();addCustomSymptom();}" placeholder="Lisää oma oire (esim. niskan jäykkyys)..." class="flex-1 min-w-0 px-3 py-2 rounded-xl text-xs sm:text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-calm-500" />
+              <button type="button" onclick="addCustomSymptom()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition shrink-0">
+                + Lisää
+              </button>
+            </div>
+          </div>
+
+          <!-- 4. Lääkitys, lievityskeinot ja muistiinpanot -->
+          <div class="space-y-3">
+            <span class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              4. Lääkitys, keinot ja muistiinpanot
+            </span>
+
+            <div id="remedies-container" class="flex flex-wrap gap-1.5"></div>
+
+            <div class="flex gap-2">
+              <input type="text" id="custom-remedy-input" onkeydown="if(event.key==='Enter'){event.preventDefault();addCustomRemedy();}" placeholder="Lisää oma lääke tai keino..." class="flex-1 min-w-0 px-3 py-1.5 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-calm-500" />
+              <button type="button" onclick="addCustomRemedy()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition shrink-0">
+                + Keino
+              </button>
+            </div>
+
+            <div>
+              <label for="remedy-effectiveness" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                Lääkityksen tai keinon teho
+              </label>
+              <select id="remedy-effectiveness" class="w-full px-3 py-2 rounded-xl text-xs sm:text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-calm-500">
+                <option value="unknown">Ei vielä tietoa / ei käytössä</option>
+                <option value="none">Ei auttanut</option>
+                <option value="partial">Auttoi hieman</option>
+                <option value="good">Auttoi hyvin</option>
+              </select>
+            </div>
+
+            <div>
+              <label for="entry-notes" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                Muistiinpanot
+              </label>
+              <textarea id="entry-notes" rows="2" placeholder="Esim. rintaman tulo, uni, stressi tai oireiden kehitys..." class="w-full px-3 py-2 rounded-xl text-xs sm:text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-calm-500"></textarea>
+            </div>
+          </div>
+
+          <!-- Tallennuspainikkeet -->
+          <div id="normal-submit-wrapper">
+            <button type="submit" class="w-full py-3 px-4 rounded-xl bg-calm-600 hover:bg-calm-700 text-white font-bold text-sm shadow-sm flex items-center justify-center gap-2 transition active:scale-[0.99]">
+              <i class="ph-bold ph-floppy-disk text-lg"></i>
+              <span>Tallenna merkintä</span>
+            </button>
+          </div>
+
+          <div id="edit-submit-wrapper" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button type="button" onclick="saveEntryWithMode('update')" class="py-2.5 px-3.5 rounded-xl bg-calm-600 hover:bg-calm-700 text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition">
+              <i class="ph-bold ph-check text-base"></i>
+              <span>Päivitä merkintä</span>
+            </button>
+            <button type="button" onclick="saveEntryWithMode('duplicate')" class="py-2.5 px-3.5 rounded-xl bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition">
+              <i class="ph-bold ph-copy-plus text-base"></i>
+              <span>Tallenna uutena hetkenä</span>
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Oikea palsta: Tilastokortit, kaavio ja merkintähistoria -->
+      <div class="xl:col-span-7 space-y-6">
+
+        <!-- 4 tilastokorttia (sis. kriittinen ilmanpainekynnys) -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Oireet ka.</p>
+            <p id="stat-avg-severity" class="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">0.0</p>
+            <p id="stat-entry-count" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">0 merkintää</p>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Matalapaineessa</p>
+            <p id="stat-low-pressure-sev" class="text-2xl font-extrabold text-rose-600 dark:text-rose-400 mt-1">—</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">&lt; 1008 hPa ka.</p>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Kriittinen raja</p>
+            <p id="stat-critical-pressure" class="text-2xl font-extrabold text-amber-600 dark:text-amber-400 mt-1">—</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Oirekynnys (hPa)</p>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Yleisin oire</p>
+            <p id="stat-top-symptom" class="text-sm sm:text-base font-bold text-slate-900 dark:text-white mt-1.5 truncate">—</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Kirjauksissa</p>
+          </div>
+        </div>
+
+        <!-- Korrelaatiohavainto -->
+        <div id="correlation-insight" class="p-4 rounded-2xl bg-calm-50/80 dark:bg-calm-950/50 border border-calm-200/80 dark:border-calm-800/80 text-xs sm:text-sm text-calm-900 dark:text-sky-200 flex items-start gap-3">
+          <i class="ph-fill ph-sparkle text-xl text-calm-600 dark:text-sky-400 shrink-0 mt-0.5"></i>
+          <span id="correlation-text">Kirjaa merkintöjä nähdäksesi, miten ilmanpaine ja muut säätekijät vaikuttavat oireisiisi.</span>
+        </div>
+
+        <!-- Interaktiivinen oire- ja säävertailukaavio -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800 p-4 sm:p-6 space-y-4">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Oireet ja säämuuttujat</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">
+                Pisteiden väri: <span class="text-rose-600 dark:text-rose-400 font-semibold">punainen</span> matalapaine, <span class="font-semibold">valkoinen</span> normaali, <span class="text-emerald-600 dark:text-emerald-400 font-semibold">vihreä</span> korkeapaine.
+              </p>
+            </div>
+
+            <div class="flex flex-wrap gap-2">
+              <select id="chart-symptom-select" onchange="renderChart()" aria-label="Valitse oire kaavioon" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-calm-500">
+              </select>
+
+              <select id="chart-weather-select" onchange="renderChart()" aria-label="Valitse säämuuttuja kaavioon" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-calm-500">
+                <option value="pressure">Ilmanpaine (hPa)</option>
+                <option value="pressureChange">Paineen muutos (hPa)</option>
+                <option value="humidity">Ilmankosteus (%)</option>
+                <option value="temp">Lämpötila (°C)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="relative h-64 sm:h-72 w-full">
+            <canvas id="mainChart"></canvas>
+          </div>
+        </section>
+
+        <!-- Merkintähistoria -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800 p-4 sm:p-6 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Merkintähistoria</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Voit muokata merkintää, lisätä jatkokirjauksen tai poistaa sen.</p>
+            </div>
+            <span id="history-count-label" class="text-xs font-semibold text-slate-500 dark:text-slate-400"></span>
+          </div>
+
+          <div id="history-list" class="space-y-3"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- Varmuuskopiointi- ja tuontimodaali (JSON) -->
+  <div id="backup-modal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-lg w-full p-6 border border-slate-200 dark:border-slate-800 shadow-xl space-y-5 my-auto">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-calm-50 dark:bg-calm-950/80 text-calm-600 dark:text-sky-400 flex items-center justify-center">
+            <i class="ph-fill ph-database text-xl"></i>
+          </div>
+          <div>
+            <h3 class="text-lg font-bold text-slate-900 dark:text-white">JSON-varmuuskopiointi ja palautus</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Siirrä tai palauta kaikki päiväkirjatiedot</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeBackupModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+          <i class="ph ph-x text-xl"></i>
+        </button>
+      </div>
+
+      <!-- Vie JSON -osio -->
+      <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">1. Tallenna varmuuskopio</span>
+          <span id="backup-current-count" class="text-xs font-semibold text-slate-600 dark:text-slate-300"></span>
+        </div>
+        <p class="text-xs text-slate-600 dark:text-slate-300">
+          Lataa <code>.json</code>-tiedosto, joka sisältää merkinnät, omat oireet, lääkkeet/keinot, oletussijainnin sekä teema- ja ilmoitusasetukset.
+        </p>
+        <button type="button" onclick="exportJSON()" class="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600 text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition">
+          <i class="ph-bold ph-download-simple text-base"></i>
+          <span>Vie JSON-varmuuskopio</span>
+        </button>
+      </div>
+
+      <!-- Tuo JSON -osio (tiedostovalitsin + drag & drop) -->
+      <div class="space-y-3">
+        <span class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">2. Tuo ja palauta JSON-tiedosto</span>
+
+        <div id="json-dropzone" ondragover="handleJsonDragOver(event)" ondragleave="handleJsonDragLeave(event)" ondrop="handleJsonDrop(event)" onclick="document.getElementById('modal-json-file-input').click()" class="p-5 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-calm-500 dark:hover:border-sky-400 bg-slate-50/70 dark:bg-slate-800/40 text-center cursor-pointer transition space-y-1.5">
+          <i class="ph ph-file-arrow-up text-3xl text-calm-600 dark:text-sky-400"></i>
+          <p class="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100">
+            Valitse .JSON-tiedosto tai pudota se tähän
+          </p>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">
+            Tukee Sääpäiväkirjan varmuuskopioita ja merkintälistoja
+          </p>
+          <input type="file" id="modal-json-file-input" accept=".json,application/json" onchange="handleJsonFileSelected(event)" class="hidden" />
+        </div>
+
+        <!-- Virheilmoitus virheelliselle JSON-tiedostolle -->
+        <div id="import-error-box" class="hidden p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/70 border border-rose-200 dark:border-rose-800 text-xs text-rose-800 dark:text-rose-200 flex items-start gap-2.5">
+          <i class="ph-fill ph-warning-circle text-lg text-rose-600 dark:text-rose-400 shrink-0 mt-0.5"></i>
+          <span id="import-error-text"></span>
+        </div>
+
+        <!-- Esikatselukortti valitulle JSON-tiedostolle -->
+        <div id="import-preview-card" class="hidden p-4 rounded-xl bg-calm-50/80 dark:bg-calm-950/50 border border-calm-200 dark:border-calm-800 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-calm-900 dark:text-sky-200 flex items-center gap-1.5 truncate">
+              <i class="ph-fill ph-check-circle text-emerald-600 dark:text-emerald-400 text-base shrink-0"></i>
+              <span id="import-file-name" class="truncate">varmuuskopio.json</span>
+            </span>
+            <button type="button" onclick="clearPendingImport()" class="text-xs text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200">
+              Tyhjennä
+            </button>
+          </div>
+
+          <div id="import-preview-details" class="grid grid-cols-2 gap-2 text-xs text-slate-700 dark:text-slate-200"></div>
+
+          <div class="space-y-1.5 pt-1">
+            <label for="import-mode-select" class="block text-xs font-semibold text-slate-800 dark:text-slate-100">
+              Valitse tuontitapa:
+            </label>
+            <select id="import-mode-select" class="w-full px-3 py-2 rounded-xl text-xs sm:text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-calm-500">
+              <option value="merge">🔄 Yhdistä tietoihin (säilyttää nykyiset, lisää uudet)</option>
+              <option value="replace">⚠️ Korvaa nykyiset tiedot (ylikirjoittaa kaiken)</option>
+            </select>
+          </div>
+
+          <label id="import-location-checkbox-wrap" class="hidden flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200 cursor-pointer">
+            <input type="checkbox" id="import-apply-location" checked class="rounded text-calm-600 focus:ring-calm-500" />
+            <span>Päivitä myös oletussijainti tiedostosta</span>
+          </label>
+
+          <button type="button" onclick="executeJsonImport()" class="w-full py-2.5 px-4 rounded-xl bg-calm-600 hover:bg-calm-700 text-white font-bold text-xs sm:text-sm shadow-sm flex items-center justify-center gap-2 transition">
+            <i class="ph-bold ph-check text-base"></i>
+            <span>Suorita JSON-tuonti</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PWA Asennusohje-modaali -->
+  <div id="pwa-modal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 border border-slate-200 dark:border-slate-800 shadow-xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-slate-900 dark:text-white">Asenna puhelimeen</h3>
+        <button type="button" onclick="togglePwaModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+          <i class="ph ph-x text-xl"></i>
+        </button>
+      </div>
+      <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+        Voit lisätä Sääpäiväkirjan aloitusnäytölle sovellukseksi:
+      </p>
+      <ul class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 space-y-2 list-disc pl-5">
+        <li><strong>iPhone / Safari:</strong> Napauta <em>Jaa</em>-painiketta ja valitse <em>Lisää Koti-valikkoon</em>.</li>
+        <li><strong>Android / Chrome:</strong> Avaa valikko (⋮) ja valitse <em>Lisää aloitusnäytölle</em> tai <em>Asenna sovellus</em>.</li>
+      </ul>
+      <button type="button" onclick="togglePwaModal()" class="w-full py-2.5 px-4 rounded-xl bg-calm-600 hover:bg-calm-700 text-white font-semibold text-sm transition">
+        Selvä
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast-ilmoitukset -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <script>
+    // ==========================================
+    // VAKIOT JA TALLENNUSAVAIMET
+    // ==========================================
+    const STORAGE_KEY = 'saapaivakirja_entries_v1';
+    const CUSTOM_SYMPTOMS_KEY = 'saapaivakirja_custom_symptoms_v1';
+    const CUSTOM_REMEDIES_KEY = 'saapaivakirja_custom_remedies_v1';
+    const THEME_KEY = 'saapaivakirja_theme_v1';
+    const DEFAULT_LOCATION_KEY = 'saapaivakirja_default_location';
+    const NOTIFICATIONS_KEY = 'saapaivakirja_notifications_v1';
+    const LAST_ALERT_SIGNATURE_KEY = 'saapaivakirja_last_alert_sig_v1';
+
+    const PHASE_LABELS = {
+      none: { text: '✅ Ei oireita', badge: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300' },
+      onset: { text: '⚡ Alkoi juuri', badge: 'bg-amber-100 text-amber-900 dark:bg-amber-950/80 dark:text-amber-200 border border-amber-300/70 dark:border-amber-800' },
+      ongoing: { text: '⏳ Kestänyt tunteja', badge: 'bg-rose-100 text-rose-900 dark:bg-rose-950/80 dark:text-rose-200 border border-rose-300/70 dark:border-rose-800' },
+      aftermath: { text: '🌤️ Jälkioire', badge: 'bg-sky-100 text-sky-900 dark:bg-sky-950/80 dark:text-sky-200 border border-sky-300/70 dark:border-sky-800' }
+    };
+
+    const DEFAULT_SYMPTOMS = [
+      { id: 'headache', label: 'Päänsärky / migreeni', icon: 'ph-brain' },
+      { id: 'joint', label: 'Nivel- ja lihassärky', icon: 'ph-bone' },
+      { id: 'fatigue', label: 'Väsymys / uupumus', icon: 'ph-battery-low' },
+      { id: 'dizziness', label: 'Huimaus / sumuinen olo', icon: 'ph-compass' },
+      { id: 'mood', label: 'Mielialan lasku / ärtyneisyys', icon: 'ph-cloud-rain' }
+    ];
+
+    const DEFAULT_REMEDIES = [
+      '💊 Särkylääke',
+      '🎯 Täsmälääke',
+      '🛌 Lepo / pimeä huone',
+      '💧 Vesi / elektrolyytit',
+      '☕ Kofeiini',
+      '🧊 Kylmäpakkaus'
+    ];
+
+    const EFFECTIVENESS_LABELS = {
+      none: { text: 'Ei auttanut', badge: 'bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-200' },
+      partial: { text: 'Auttoi hieman', badge: 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-200' },
+      good: { text: 'Auttoi hyvin', badge: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-200' },
+      unknown: { text: 'Teho avoin', badge: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300' }
+    };
+
+    const CONDITION_LABELS = {
+      aurinkoinen: '☀️ Aurinkoinen',
+      pilvinen: '☁️ Pilvinen',
+      sade: '🌧️ Sade',
+      lumi: '❄️ Lumi',
+      tuulinen: '💨 Tuulinen',
+      ukkonen: '⛈️ Ukkonen',
+      sumu: '🌫️ Sumu'
+    };
+
+    // Sovelluksen tilamuuttujat
+    let entries = [];
+    let customSymptoms = [];
+    let customRemedies = [];
+    let currentSymptomValues = {};
+    let selectedRemedies = new Set();
+    let editingEntryId = null;
+    let mainChartInstance = null;
+    let forecastChartInstance = null;
+    let deferredInstallPrompt = null;
+    let quickSeverity = 4;
+    let currentTrendMetrics = { change3h: 0, change6h: 0, next6h: 0, next12h: 0 };
+    let lastBackgroundCheckMs = 0;
+    let pendingImportPayload = null;
+    // ==========================================
+    // TIEDON LATAUS & HISTORIA
+    // ==========================================
+    function loadEntries() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw !== null) {
+          entries = JSON.parse(raw);
+          entries.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+          return;
+        }
+      } catch (e) {
+        // Virheellinen tallenne
+      }
+      entries = [];
+    }
+
+    function persistEntries() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+    }
+
+    function renderAll() {
+      updateStats();
+      renderChart();
+      renderHistory();
+    }
+
+    function updateStats() {
+      const countEl = document.getElementById('stat-entry-count');
+      const avgEl = document.getElementById('stat-avg-severity');
+      const lowEl = document.getElementById('stat-low-pressure-sev');
+      const critEl = document.getElementById('stat-critical-pressure');
+      const topEl = document.getElementById('stat-top-symptom');
+      const insightEl = document.getElementById('correlation-text');
+
+      countEl.textContent = `${entries.length} ${entries.length === 1 ? 'merkintä' : 'merkintää'}`;
+
+      if (entries.length === 0) {
+        avgEl.textContent = '0.0';
+        lowEl.textContent = '—';
+        critEl.textContent = '—';
+        topEl.textContent = '—';
+        insightEl.textContent = 'Kirjaa merkintöjä nähdäksesi, miten ilmanpaine ja säätekijät vaikuttavat oireisiisi.';
+        return;
+      }
+
+      const avgSev = entries.reduce((sum, e) => sum + e.overallSeverity, 0) / entries.length;
+      avgEl.textContent = avgSev.toFixed(1);
+
+      const lowEntries = entries.filter(e => e.weather.pressure < 1008);
+      const normalOrHighEntries = entries.filter(e => e.weather.pressure >= 1008);
+
+      if (lowEntries.length > 0) {
+        const lowAvg = lowEntries.reduce((s, e) => s + e.overallSeverity, 0) / lowEntries.length;
+        lowEl.textContent = lowAvg.toFixed(1);
+      } else {
+        lowEl.textContent = '—';
+      }
+
+      // Kriittinen kynnysarvo: paine, jonka alapuolella keskimääräinen oirevoimakkuus on >= 5 tai selvästi korkeampi
+      const symptomatic = entries.filter(e => e.overallSeverity >= 5);
+      if (symptomatic.length > 0) {
+        const maxSymPressure = Math.max(...symptomatic.map(e => e.weather.pressure));
+        const threshold = Math.round(maxSymPressure);
+        critEl.textContent = `≤ ${threshold}`;
+      } else {
+        critEl.textContent = 'Ei raja-arvoa';
+      }
+
+      // Yleisin oire
+      const symCounts = {};
+      entries.forEach(e => {
+        Object.keys(e.symptoms || {}).forEach(k => {
+          symCounts[k] = (symCounts[k] || 0) + 1;
+        });
+      });
+      const sortedSym = Object.entries(symCounts).sort((a, b) => b[1] - a[1]);
+      topEl.textContent = sortedSym.length > 0 ? sortedSym[0][0] : 'Ei yksittäisiä';
+
+      // Korrelaatiolause
+      if (lowEntries.length > 0 && normalOrHighEntries.length > 0) {
+        const lowAvg = lowEntries.reduce((s, e) => s + e.overallSeverity, 0) / lowEntries.length;
+        const highAvg = normalOrHighEntries.reduce((s, e) => s + e.overallSeverity, 0) / normalOrHighEntries.length;
+        if (lowAvg - highAvg >= 1.2) {
+          insightEl.innerHTML = `Oireidesi keskiarvo on <strong>${lowAvg.toFixed(1)}/10</strong> matalapaineessa (&lt;1008 hPa) ja <strong>${highAvg.toFixed(1)}/10</strong> korkeammassa paineessa. Ilmanpaineen lasku näyttää olevan sinulle selkeä triggeri.`;
+        } else {
+          insightEl.innerHTML = `Matalapaineessa oirekeskiarvo on <strong>${lowAvg.toFixed(1)}/10</strong> ja korkeammassa paineessa <strong>${highAvg.toFixed(1)}/10</strong>. Jatka kirjaamista eri säätiloissa.`;
+        }
+      } else {
+        insightEl.textContent = 'Kerää merkintöjä sekä matala- että korkeapaineen aikana saadaksesi tarkemman vertailun.';
+      }
+    }
+
+    function populateChartSymptomOptions() {
+      const sel = document.getElementById('chart-symptom-select');
+      const currentVal = sel.value || 'overall';
+      const defs = getAllSymptomDefinitions();
+      sel.innerHTML =
+        `<option value="overall">Oireet yhteensä (0–10)</option>` +
+        defs.map(d => `<option value="sym:${escapeHTML(d.label)}">${escapeHTML(d.label)} (0–5)</option>`).join('');
+      if (Array.from(sel.options).some(o => o.value === currentVal)) {
+        sel.value = currentVal;
+      }
+    }
+
+    function renderChart() {
+      const ctx = document.getElementById('mainChart').getContext('2d');
+      if (mainChartInstance) mainChartInstance.destroy();
+
+      const chronological = [...entries].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+      const labels = chronological.map(e => {
+        const d = new Date(e.timestamp);
+        return `${d.getDate()}.${d.getMonth() + 1}. ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      });
+
+      const symChoice = document.getElementById('chart-symptom-select').value || 'overall';
+      let symSeries = [];
+      let symLabel = 'Oireet yhteensä';
+      let symMax = 10;
+
+      if (symChoice === 'overall') {
+        symSeries = chronological.map(e => e.overallSeverity);
+        symLabel = 'Oireet yhteensä (0–10)';
+        symMax = 10;
+      } else {
+        const name = symChoice.replace(/^sym:/, '');
+        symSeries = chronological.map(e => (e.symptoms && typeof e.symptoms[name] === 'number' ? e.symptoms[name] : 0));
+        symLabel = `${name} (0–5)`;
+        symMax = 5;
+      }
+
+      const weatherChoice = document.getElementById('chart-weather-select').value || 'pressure';
+      let weatherSeries = [];
+      let weatherLabel = 'Ilmanpaine (hPa)';
+
+      if (weatherChoice === 'pressure') {
+        weatherSeries = chronological.map(e => e.weather.pressure);
+        weatherLabel = 'Ilmanpaine (hPa)';
+      } else if (weatherChoice === 'pressureChange') {
+        weatherSeries = chronological.map(e => e.weather.pressureChange ?? 0);
+        weatherLabel = 'Paineen muutos (hPa)';
+      } else if (weatherChoice === 'humidity') {
+        weatherSeries = chronological.map(e => e.weather.humidity);
+        weatherLabel = 'Ilmankosteus (%)';
+      } else if (weatherChoice === 'temp') {
+        weatherSeries = chronological.map(e => e.weather.temp);
+        weatherLabel = 'Lämpötila (°C)';
+      }
+
+      const pointColors = chronological.map(e => getPressureColor(e.weather.pressure).hex);
+      const isDark = document.documentElement.classList.contains('dark');
+      const gridColor = isDark ? '#1e293b' : '#f1f5f9';
+      const tickColor = isDark ? '#94a3b8' : '#64748b';
+
+      mainChartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: symLabel,
+              data: symSeries,
+              yAxisID: 'ySym',
+              borderColor: '#0284c7',
+              backgroundColor: 'rgba(2, 132, 199, 0.14)',
+              borderWidth: 2.5,
+              tension: 0.3,
+              fill: true,
+              pointRadius: 4,
+              pointHoverRadius: 6
+            },
+            {
+              label: weatherLabel,
+              data: weatherSeries,
+              yAxisID: 'yWeather',
+              borderColor: isDark ? '#94a3b8' : '#475569',
+              borderWidth: 2,
+              tension: 0.3,
+              pointBackgroundColor: weatherChoice === 'pressure' ? pointColors : '#f59e0b',
+              pointBorderColor: isDark ? '#0f172a' : '#334155',
+              pointBorderWidth: 1.5,
+              pointRadius: 5.5,
+              pointHoverRadius: 7
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: {
+              labels: { color: isDark ? '#e2e8f0' : '#334155', font: { size: 12 } }
+            }
+          },
+          scales: {
+            x: { ticks: { color: tickColor }, grid: { display: false } },
+            ySym: {
+              type: 'linear',
+              position: 'left',
+              min: 0,
+              max: symMax,
+              ticks: { color: '#0284c7' },
+              grid: { color: gridColor }
+            },
+            yWeather: {
+              type: 'linear',
+              position: 'right',
+              ticks: { color: tickColor },
+              grid: { drawOnChartArea: false }
+            }
+          }
+        }
+      });
+    }
+
+    function renderHistory() {
+      const listEl = document.getElementById('history-list');
+      const countEl = document.getElementById('history-count-label');
+      countEl.textContent = `${entries.length} merkintää`;
+
+      if (entries.length === 0) {
+        listEl.innerHTML = `
+          <div class="text-center py-10 px-4 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 text-sm">
+            Ei vielä merkintöjä. Kirjaa ensimmäinen merkintä yllä olevalla lomakkeella tai pikamerkinnällä.
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = entries.map(entry => {
+        const d = new Date(entry.timestamp);
+        const dateStr = d.toLocaleDateString('fi-FI', { weekday: 'short', day: 'numeric', month: 'numeric' });
+        const timeStr = d.toLocaleTimeString('fi-FI', { hour: '2-digit', minute: '2-digit' });
+
+        let sevBadge = 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300';
+        if (entry.overallSeverity === 0) sevBadge = 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300';
+        else if (entry.overallSeverity >= 7) sevBadge = 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300';
+        else if (entry.overallSeverity >= 4) sevBadge = 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300';
+
+        const pInfo = getPressureColor(entry.weather.pressure);
+        const chg = entry.weather.pressureChange ?? 0;
+        const chgStr = chg > 0 ? `+${chg}` : `${chg}`;
+        const phaseBadge = entry.phase && PHASE_LABELS[entry.phase]
+          ? `<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold ${PHASE_LABELS[entry.phase].badge}">${PHASE_LABELS[entry.phase].text}</span>`
+          : '';
+
+        const symTags = Object.entries(entry.symptoms || {})
+          .map(([k, v]) => `<span class="px-2 py-0.5 rounded-md text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200">${escapeHTML(k)}: <strong>${v}/5</strong></span>`)
+          .join('');
+
+        const remTags = (entry.remedies || [])
+          .map(r => `<span class="px-2 py-0.5 rounded-md text-xs bg-calm-50 dark:bg-calm-950/60 text-calm-800 dark:text-sky-200 border border-calm-200/80 dark:border-calm-800">${escapeHTML(r)}</span>`)
+          .join('');
+
+        const effBadge = entry.remedies && entry.remedies.length > 0 && EFFECTIVENESS_LABELS[entry.remedyEffectiveness || 'unknown']
+          ? `<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold ${EFFECTIVENESS_LABELS[entry.remedyEffectiveness || 'unknown'].badge}">Teho: ${EFFECTIVENESS_LABELS[entry.remedyEffectiveness || 'unknown'].text}</span>`
+          : '';
+
+        return `
+          <article class="p-4 rounded-xl bg-slate-50/90 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="px-2.5 py-1 rounded-lg text-xs font-bold ${sevBadge}">Oireet ${entry.overallSeverity}/10</span>
+                ${phaseBadge}
+                <span class="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100">${escapeHTML(dateStr)} klo ${escapeHTML(timeStr)}</span>
+              </div>
+              <div class="flex items-center gap-1">
+                <button type="button" onclick="startEditEntry('${entry.id}')" title="Muokkaa tai täydennä" class="px-2.5 py-1 rounded-lg text-xs font-semibold text-calm-700 hover:bg-calm-100 dark:text-sky-300 dark:hover:bg-slate-700 transition flex items-center gap-1">
+                  <i class="ph ph-pencil-simple text-sm"></i>
+                  <span>Muokkaa</span>
+                </button>
+                <button type="button" onclick="deleteEntry('${entry.id}')" title="Poista merkintä" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition">
+                  <i class="ph ph-trash text-base"></i>
+                </button>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <span class="px-2.5 py-0.5 rounded-md font-bold ${pInfo.pillClass}">
+                ${entry.weather.pressure} hPa (${chgStr})
+              </span>
+              <span class="text-slate-600 dark:text-slate-300">${entry.weather.temp} °C · Kosteus ${entry.weather.humidity}%</span>
+              <span class="text-slate-600 dark:text-slate-300">${CONDITION_LABELS[entry.weather.condition] || escapeHTML(entry.weather.condition)}</span>
+            </div>
+
+            ${(symTags || remTags || effBadge) ? `
+              <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+                ${symTags}
+                ${remTags}
+                ${effBadge}
+              </div>
+            ` : ''}
+
+            ${entry.notes ? `<p class="text-xs text-slate-600 dark:text-slate-300 italic">"${escapeHTML(entry.notes)}"</p>` : ''}
+          </article>
+        `;
+      }).join('');
+    }
+
+    // ==========================================
+    // CSV- JA JSON-VIENTI / TUONTI
+    // ==========================================
+    function exportCSV() {
+      if (entries.length === 0) {
+        showToast('Ei merkintöjä vietäväksi.', 'info');
+        return;
+      }
+      const headers = [
+        'Aika',
+        'Oireet (0-10)',
+        'Vaihe',
+        'Ilmanpaine (hPa)',
+        'Paineen muutos (hPa)',
+        'Lämpötila (°C)',
+        'Kosteus (%)',
+        'Säätila',
+        'Yksittäiset oireet',
+        'Lääkkeet ja keinot',
+        'Teho',
+        'Muistiinpanot'
+      ];
+
+      const rows = entries.map(e => {
+        const syms = Object.entries(e.symptoms || {}).map(([k, v]) => `${k} (${v}/5)`).join(', ');
+        const rems = (e.remedies || []).join(', ');
+        const eff = e.remedies && e.remedies.length > 0 ? (EFFECTIVENESS_LABELS[e.remedyEffectiveness || 'unknown']?.text || '') : '';
+        const phase = e.phase && PHASE_LABELS[e.phase] ? PHASE_LABELS[e.phase].text : '';
+        const notes = (e.notes || '').replace(/[\r\n;]+/g, ' ');
+        return [
+          e.timestamp.replace('T', ' '),
+          e.overallSeverity,
+          `"${phase}"`,
+          String(e.weather.pressure).replace('.', ','),
+          String(e.weather.pressureChange ?? 0).replace('.', ','),
+          String(e.weather.temp).replace('.', ','),
+          e.weather.humidity,
+          e.weather.condition,
+          `"${syms}"`,
+          `"${rems}"`,
+          `"${eff}"`,
+          `"${notes}"`
+        ].join(';');
+      });
+
+      const csv = '\uFEFF' + [headers.join(';'), ...rows].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `saapaivakirja_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('CSV-tiedosto ladattu!', 'success');
+    }
+
+    function toggleBackupModal() {
+      const modal = document.getElementById('backup-modal');
+      if (modal.classList.contains('hidden')) {
+        openBackupModal();
+      } else {
+        closeBackupModal();
+      }
+    }
+
+    function openBackupModal() {
+      const modal = document.getElementById('backup-modal');
+      const countEl = document.getElementById('backup-current-count');
+      if (countEl) {
+        countEl.textContent = `Nykyiset merkinnät: ${entries.length} kpl`;
+      }
+      modal.classList.remove('hidden');
+    }
+
+    function closeBackupModal() {
+      document.getElementById('backup-modal').classList.add('hidden');
+    }
+
+    function openImportDialog() {
+      const input = document.getElementById('direct-json-file-input');
+      if (input) {
+        input.value = '';
+        input.click();
+      }
+    }
+
+    function exportJSON() {
+      const payload = {
+        appVersion: '4.0',
+        exportedAt: new Date().toISOString(),
+        entries,
+        customSymptoms,
+        customMeds: customRemedies,
+        customRemedies,
+        defaultLocation: getDefaultLocation(),
+        theme: localStorage.getItem(THEME_KEY) || 'light',
+        notificationsEnabled: localStorage.getItem(NOTIFICATIONS_KEY) === 'true',
+        settings: {
+          theme: localStorage.getItem(THEME_KEY) || 'light',
+          notificationsEnabled: localStorage.getItem(NOTIFICATIONS_KEY) === 'true'
+        }
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `saapaivakirja_varmuuskopio_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(`JSON-varmuuskopio viety (${entries.length} merkintää)!`, 'success');
+    }
+
+    function handleJsonDragOver(event) {
+      event.preventDefault();
+      const dz = document.getElementById('json-dropzone');
+      if (dz) dz.classList.add('border-calm-500', 'bg-calm-50/70', 'dark:bg-calm-950/40');
+    }
+
+    function handleJsonDragLeave(event) {
+      event.preventDefault();
+      const dz = document.getElementById('json-dropzone');
+      if (dz) dz.classList.remove('border-calm-500', 'bg-calm-50/70', 'dark:bg-calm-950/40');
+    }
+
+    function handleJsonDrop(event) {
+      event.preventDefault();
+      handleJsonDragLeave(event);
+      const file = event.dataTransfer && event.dataTransfer.files ? event.dataTransfer.files[0] : null;
+      if (file) {
+        parseAndPreviewJsonFile(file);
+      }
+    }
+
+    function handleJsonFileSelected(event) {
+      const file = event.target.files ? event.target.files[0] : null;
+      if (!file) return;
+      parseAndPreviewJsonFile(file);
+      event.target.value = '';
+    }
+
+    function normalizeImportedJson(rawData, fileName) {
+      // Tukee sekä täyttä varmuuskopio-objektia että suoraa merkintätaulukkoa [...]
+      let rawEntries = null;
+      if (Array.isArray(rawData)) {
+        rawEntries = rawData;
+      } else if (rawData && typeof rawData === 'object' && Array.isArray(rawData.entries)) {
+        rawEntries = rawData.entries;
+      } else {
+        throw new Error('Tiedostosta ei löytynyt merkintälistaa ("entries"). Varmista, että valitsit Sääpäiväkirjan .json-varmuuskopion.');
+      }
+
+      const validEntries = rawEntries
+        .filter(item => item && typeof item === 'object' && item.timestamp && item.weather)
+        .map((item, idx) => ({
+          id: item.id ? String(item.id) : `imported_${Date.now()}_${idx}`,
+          timestamp: String(item.timestamp),
+          weather: {
+            pressure: Number(item.weather.pressure) || 1013,
+            pressureChange: Number(item.weather.pressureChange ?? 0) || 0,
+            change3h: Number(item.weather.change3h ?? item.weather.pressureChange ?? 0) || 0,
+            change6h: Number(item.weather.change6h ?? 0) || 0,
+            next12h: Number(item.weather.next12h ?? 0) || 0,
+            temp: Number(item.weather.temp) || 0,
+            humidity: Number(item.weather.humidity) || 0,
+            condition: String(item.weather.condition || 'pilvinen')
+          },
+          overallSeverity: Math.max(0, Math.min(10, Number(item.overallSeverity) || 0)),
+          phase: item.phase || ((Number(item.overallSeverity) || 0) === 0 ? 'none' : 'onset'),
+          symptoms: item.symptoms && typeof item.symptoms === 'object' ? item.symptoms : {},
+          remedies: Array.isArray(item.remedies) ? item.remedies.map(String) : [],
+          remedyEffectiveness: item.remedyEffectiveness || null,
+          notes: item.notes ? String(item.notes) : ''
+        }));
+
+      if (rawEntries.length > 0 && validEntries.length === 0) {
+        throw new Error('Tiedoston merkinnät olivat virheellisessä muodossa eikä niitä voitu lukea.');
+      }
+
+      const importedSymptoms = Array.isArray(rawData.customSymptoms)
+        ? rawData.customSymptoms.filter(s => s && s.id && s.label)
+        : [];
+
+      const rawMeds = Array.isArray(rawData.customMeds)
+        ? rawData.customMeds
+        : (Array.isArray(rawData.customRemedies) ? rawData.customRemedies : []);
+      const importedMeds = rawMeds.map(String).filter(Boolean);
+
+      const importedLocation = (rawData.defaultLocation &&
+        typeof rawData.defaultLocation.lat === 'number' &&
+        typeof rawData.defaultLocation.lon === 'number')
+        ? rawData.defaultLocation
+        : null;
+
+      const importedTheme = rawData.theme || (rawData.settings && rawData.settings.theme) || null;
+      const importedNotif = typeof rawData.notificationsEnabled === 'boolean'
+        ? rawData.notificationsEnabled
+        : (rawData.settings && typeof rawData.settings.notificationsEnabled === 'boolean'
+            ? rawData.settings.notificationsEnabled
+            : null);
+
+      return {
+        fileName,
+        exportedAt: rawData.exportedAt || null,
+        entries: validEntries,
+        customSymptoms: importedSymptoms,
+        customMeds: importedMeds,
+        defaultLocation: importedLocation,
+        theme: importedTheme,
+        notificationsEnabled: importedNotif
+      };
+    }
+
+    function parseAndPreviewJsonFile(file) {
+      openBackupModal();
+      const errorBox = document.getElementById('import-error-box');
+      const errorText = document.getElementById('import-error-text');
+      const previewCard = document.getElementById('import-preview-card');
+
+      errorBox.classList.add('hidden');
+      previewCard.classList.add('hidden');
+      pendingImportPayload = null;
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          const normalized = normalizeImportedJson(parsed, file.name);
+          pendingImportPayload = normalized;
+
+          document.getElementById('import-file-name').textContent = normalized.fileName;
+          const exportedDateStr = normalized.exportedAt
+            ? new Date(normalized.exportedAt).toLocaleString('fi-FI', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+            : 'Ei aikaleimaa';
+
+          document.getElementById('import-preview-details').innerHTML = `
+            <div class="p-2 rounded-lg bg-white/80 dark:bg-slate-900/70">
+              <span class="text-[11px] text-slate-400 block">Merkinnät</span>
+              <strong>${normalized.entries.length} kpl</strong>
+            </div>
+            <div class="p-2 rounded-lg bg-white/80 dark:bg-slate-900/70">
+              <span class="text-[11px] text-slate-400 block">Viety</span>
+              <strong>${escapeHTML(exportedDateStr)}</strong>
+            </div>
+            <div class="p-2 rounded-lg bg-white/80 dark:bg-slate-900/70">
+              <span class="text-[11px] text-slate-400 block">Omat oireet / keinot</span>
+              <strong>${normalized.customSymptoms.length} / ${normalized.customMeds.length} kpl</strong>
+            </div>
+            <div class="p-2 rounded-lg bg-white/80 dark:bg-slate-900/70">
+              <span class="text-[11px] text-slate-400 block">Oletussijainti</span>
+              <strong class="truncate block">${normalized.defaultLocation ? escapeHTML(normalized.defaultLocation.name) : 'Ei asetettu'}</strong>
+            </div>
+          `;
+
+          const locWrap = document.getElementById('import-location-checkbox-wrap');
+          if (normalized.defaultLocation) {
+            locWrap.classList.remove('hidden');
+            document.getElementById('import-apply-location').checked = true;
+          } else {
+            locWrap.classList.add('hidden');
+          }
+
+          previewCard.classList.remove('hidden');
+        } catch (err) {
+          errorText.textContent = err && err.message
+            ? err.message
+            : 'JSON-tiedoston jäsennys epäonnistui. Tarkista, että tiedosto on ehjä .json-tiedosto.';
+          errorBox.classList.remove('hidden');
+        }
+      };
+      reader.onerror = () => {
+        errorText.textContent = 'Tiedoston lukeminen epäonnistui.';
+        errorBox.classList.remove('hidden');
+      };
+      reader.readAsText(file);
+    }
+
+    function clearPendingImport() {
+      pendingImportPayload = null;
+      document.getElementById('import-preview-card').classList.add('hidden');
+      document.getElementById('import-error-box').classList.add('hidden');
+    }
+
+    function executeJsonImport() {
+      if (!pendingImportPayload) return;
+      const mode = document.getElementById('import-mode-select').value || 'merge';
+      const payload = pendingImportPayload;
+      let addedCount = payload.entries.length;
+
+      if (mode === 'replace') {
+        entries = [...payload.entries];
+        customSymptoms = [...payload.customSymptoms];
+        customRemedies = [...payload.customMeds];
+      } else {
+        const existingMap = new Map(entries.map(item => [item.id, item]));
+        let newlyAdded = 0;
+        payload.entries.forEach(item => {
+          if (!existingMap.has(item.id)) newlyAdded++;
+          existingMap.set(item.id, item);
+        });
+        addedCount = newlyAdded;
+        entries = Array.from(existingMap.values());
+
+        const sMap = new Map(customSymptoms.map(s => [s.id, s]));
+        payload.customSymptoms.forEach(s => sMap.set(s.id, s));
+        customSymptoms = Array.from(sMap.values());
+
+        customRemedies = Array.from(new Set([...customRemedies, ...payload.customMeds]));
+      }
+
+      entries.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+      localStorage.setItem(CUSTOM_SYMPTOMS_KEY, JSON.stringify(customSymptoms));
+      localStorage.setItem(CUSTOM_REMEDIES_KEY, JSON.stringify(customRemedies));
+      persistEntries();
+
+      const applyLocation = document.getElementById('import-apply-location').checked;
+      if (payload.defaultLocation && (mode === 'replace' || applyLocation)) {
+        saveDefaultLocation(payload.defaultLocation);
+        loadDefaultLocationOnStartup();
+      }
+
+      if (mode === 'replace') {
+        if (payload.theme) {
+          localStorage.setItem(THEME_KEY, payload.theme);
+          initTheme();
+        }
+        if (typeof payload.notificationsEnabled === 'boolean') {
+          localStorage.setItem(NOTIFICATIONS_KEY, String(payload.notificationsEnabled));
+          updateNotificationsUI();
+        }
+      }
+
+      renderSymptomsForm();
+      renderRemediesChips();
+      populateChartSymptomOptions();
+      populateQuickSymptomOptions();
+      renderAll();
+
+      clearPendingImport();
+      closeBackupModal();
+
+      const msg = mode === 'replace'
+        ? `Tiedot korvattu varmuuskopiolla (${entries.length} merkintää)!`
+        : `JSON tuotu! Lisättiin ${addedCount} uutta merkintää (yhteensä ${entries.length}).`;
+      showToast(msg, 'success');
+    }
+
+    // ==========================================
+    // APUFUNKTIOT JA TOAST
+    // ==========================================
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      let cls = 'bg-slate-900 text-white dark:bg-slate-800 border border-slate-700';
+      if (type === 'success') cls = 'bg-emerald-700 text-white border border-emerald-600';
+      if (type === 'error') cls = 'bg-rose-700 text-white border border-rose-600';
+
+      el.className = `toast-enter pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-medium ${cls}`;
+      el.textContent = msg;
+      container.appendChild(el);
+
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.2s ease';
+        setTimeout(() => el.remove(), 220);
+      }, 3200);
+    }
+
+    function escapeHTML(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function escapeJS(str) {
+      return String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    }
+  </script>
+</body>
+</html>
